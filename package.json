@@ -19,6 +19,7 @@
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "seed:about": "tsx src/scripts/seed-about.ts",
     "seed:articles": "tsx src/scripts/seed-articles.ts",
+    "backfill:billing-products": "tsx src/scripts/backfill-billing-products.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

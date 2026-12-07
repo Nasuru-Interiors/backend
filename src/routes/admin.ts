@@ -7,6 +7,7 @@ import { sanitizeRichText } from '../lib/sanitize';
 import { mediaLimiter } from '../middleware/rateLimit';
 import { triggerWebhooks } from '../lib/webhook';
 import { mapProductRecord } from '../lib/products';
+import { ensureCatalogProductsForLineItems } from '../lib/catalog-sync';
 import {
   calculateBillingTotals,
   createCompanySnapshot,
@@ -590,6 +591,7 @@ router.post(
       body.shippingAmount,
       body.taxRate,
     );
+    const { items: lineItems } = await ensureCatalogProductsForLineItems(sql, totals.lineItems);
     const [companyRows, billingRows, sequenceRows] = await Promise.all([
       sql`
         SELECT business_name, logo_url, phone, whatsapp, email, address, city, state, country
@@ -627,7 +629,7 @@ router.post(
         ${body.clientEmail ?? null}, ${body.clientPhone ?? null}, ${body.clientTaxId}, ${body.clientReference},
         ${body.clientAddress},
         ${body.issueDate}, ${body.dueDate ?? null}, ${body.validUntil ?? null}, 'NGN',
-        ${JSON.stringify(totals.lineItems)}::jsonb, ${totals.subtotal}, ${body.discountType},
+        ${JSON.stringify(lineItems)}::jsonb, ${totals.subtotal}, ${body.discountType},
         ${body.discountValue}, ${totals.discountAmount}, ${totals.shippingAmount}, ${body.taxLabel},
         ${body.taxRate}, ${totals.taxAmount}, ${totals.totalAmount}, ${JSON.stringify(company)}::jsonb,
         ${taxIdentifier}, ${body.paymentInstructions}, ${body.notes}, ${body.terms}
@@ -664,6 +666,7 @@ router.put(
       body.shippingAmount,
       body.taxRate,
     );
+    const { items: lineItems } = await ensureCatalogProductsForLineItems(sql, totals.lineItems);
     const [companyRows, billingRows] = await Promise.all([
       sql`
         SELECT business_name, logo_url, phone, whatsapp, email, address, city, state, country
@@ -685,7 +688,7 @@ router.put(
         issue_date = ${body.issueDate},
         due_date = ${body.dueDate ?? null},
         valid_until = ${body.validUntil ?? null},
-        line_items = ${JSON.stringify(totals.lineItems)}::jsonb,
+        line_items = ${JSON.stringify(lineItems)}::jsonb,
         subtotal = ${totals.subtotal},
         discount_type = ${body.discountType},
         discount_value = ${body.discountValue},
