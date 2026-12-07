@@ -209,6 +209,30 @@ export const billingSettingsSchema = z.object({
   defaultQuoteValidityDays: z.coerce.number().int().min(1).max(365),
   paymentInstructions: z.string().max(3000).optional().default(''),
   defaultTerms: z.string().max(3000).optional().default(''),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .regex(/^[A-Za-z0-9/_-]+$/, 'Use only letters, numbers, hyphen, underscore or slash.')
+    .optional()
+    .default('NASURUINV'),
+  quotationPrefix: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .regex(/^[A-Za-z0-9/_-]+$/, 'Use only letters, numbers, hyphen, underscore or slash.')
+    .optional()
+    .default('NASURUQUO'),
+  numberFormat: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .refine((value) => value.includes('{number}'), 'Number format must include the {number} token.')
+    .optional()
+    .default('{prefix}-{number}-{year}'),
 });
 
 export const billingPaymentSchema = z.object({

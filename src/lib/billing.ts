@@ -2,6 +2,34 @@ import { HttpError } from '../middleware/error';
 
 const MAX_AMOUNT_CENTS = 99_999_999_999_999;
 
+export const DEFAULT_INVOICE_PREFIX = 'NASURUINV';
+export const DEFAULT_QUOTATION_PREFIX = 'NASURUQUO';
+export const DEFAULT_NUMBER_FORMAT = '{prefix}-{number}-{year}';
+const NUMBER_SEQUENCE_PAD = 6;
+
+/**
+ * Builds a document number from the configurable settings template. Supported
+ * tokens are {prefix}, {number} (the zero-padded running sequence) and {year}.
+ * Replacement happens in a single pass so a prefix that itself contains a token
+ * string is inserted literally and never re-expanded. A format missing the
+ * {number} token would make numbers collide, so it falls back to the default.
+ */
+export function formatDocumentNumber(options: {
+  format: string;
+  prefix: string;
+  year: string | number;
+  sequence: number | string;
+}): string {
+  const paddedNumber = String(options.sequence).padStart(NUMBER_SEQUENCE_PAD, '0');
+  const year = String(options.year);
+  const format = options.format.includes('{number}') ? options.format : DEFAULT_NUMBER_FORMAT;
+  return format.replace(/\{(prefix|number|year)\}/g, (_match, token: string) => {
+    if (token === 'prefix') return options.prefix;
+    if (token === 'number') return paddedNumber;
+    return year;
+  });
+}
+
 export type BillingDocumentType = 'invoice' | 'quotation';
 export type BillingDiscountType = 'fixed' | 'percent';
 export type BillingDocumentStatus =
@@ -338,5 +366,8 @@ export function mapBillingSettings(row: Record<string, unknown> | undefined) {
     defaultQuoteValidityDays: amount(row?.default_quote_validity_days ?? 30, 'default quote validity'),
     paymentInstructions: text(row?.payment_instructions),
     defaultTerms: text(row?.default_terms),
+    invoicePrefix: text(row?.invoice_prefix) || DEFAULT_INVOICE_PREFIX,
+    quotationPrefix: text(row?.quotation_prefix) || DEFAULT_QUOTATION_PREFIX,
+    numberFormat: text(row?.number_format) || DEFAULT_NUMBER_FORMAT,
   };
 }

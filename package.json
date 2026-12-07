@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint \"src/**/*.ts\" \"api/**/*.ts\"",
     "db:migrate": "tsx src/scripts/migrate.ts",
+    "db:billing-number-format": "tsx src/scripts/add-billing-number-format.ts",
     "migrate:supabase": "tsx src/scripts/migrate-from-supabase.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "seed:about": "tsx src/scripts/seed-about.ts",

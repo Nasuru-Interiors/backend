@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateBillingTotals,
   createCompanySnapshot,
+  formatDocumentNumber,
   mapBillingCustomer,
   mapBillingDocument,
+  mapBillingSettings,
 } from '../lib/billing';
 import { billingCustomerSchema, billingDocumentSchema } from '../validation/schemas';
 
@@ -164,6 +166,57 @@ describe('createCompanySnapshot', () => {
       email: 'hello@example.com',
       addressLines: ['10 Commercial Avenue', 'Ikeja, Lagos, Nigeria'],
     });
+  });
+});
+
+describe('formatDocumentNumber', () => {
+  it('builds the default NASURU prefix-number-year format with a padded sequence', () => {
+    expect(
+      formatDocumentNumber({
+        format: '{prefix}-{number}-{year}',
+        prefix: 'NASURUINV',
+        year: '2026',
+        sequence: 123,
+      }),
+    ).toBe('NASURUINV-000123-2026');
+  });
+
+  it('supports custom orderings and reused tokens', () => {
+    expect(
+      formatDocumentNumber({ format: '{year}/{prefix}/{number}', prefix: 'QUO', year: 2026, sequence: 7 }),
+    ).toBe('2026/QUO/000007');
+  });
+
+  it('inserts the prefix literally without re-expanding token-like text', () => {
+    expect(
+      formatDocumentNumber({ format: '{prefix}-{number}', prefix: '{year}', year: '2026', sequence: 5 }),
+    ).toBe('{year}-000005');
+  });
+
+  it('falls back to the default format when the {number} token is missing', () => {
+    expect(
+      formatDocumentNumber({ format: '{prefix}-{year}', prefix: 'NASURUINV', year: '2026', sequence: 9 }),
+    ).toBe('NASURUINV-000009-2026');
+  });
+});
+
+describe('mapBillingSettings', () => {
+  it('defaults the document-number settings when the columns are absent', () => {
+    const settings = mapBillingSettings(undefined);
+    expect(settings.invoicePrefix).toBe('NASURUINV');
+    expect(settings.quotationPrefix).toBe('NASURUQUO');
+    expect(settings.numberFormat).toBe('{prefix}-{number}-{year}');
+  });
+
+  it('reads stored document-number settings', () => {
+    const settings = mapBillingSettings({
+      invoice_prefix: 'ACME',
+      quotation_prefix: 'ACMEQ',
+      number_format: '{prefix}/{year}/{number}',
+    });
+    expect(settings.invoicePrefix).toBe('ACME');
+    expect(settings.quotationPrefix).toBe('ACMEQ');
+    expect(settings.numberFormat).toBe('{prefix}/{year}/{number}');
   });
 });
 

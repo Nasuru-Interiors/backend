@@ -10,10 +10,14 @@ import { mapProductRecord } from '../lib/products';
 import {
   calculateBillingTotals,
   createCompanySnapshot,
+  formatDocumentNumber,
   mapBillingCustomer,
   mapBillingDocument,
   mapBillingPayment,
   mapBillingSettings,
+  DEFAULT_INVOICE_PREFIX,
+  DEFAULT_QUOTATION_PREFIX,
+  DEFAULT_NUMBER_FORMAT,
 } from '../lib/billing';
 import { HttpError } from '../middleware/error';
 import {
@@ -525,7 +529,10 @@ router.put(
         default_due_days = ${body.defaultDueDays},
         default_quote_validity_days = ${body.defaultQuoteValidityDays},
         payment_instructions = ${body.paymentInstructions},
-        default_terms = ${body.defaultTerms}
+        default_terms = ${body.defaultTerms},
+        invoice_prefix = ${body.invoicePrefix},
+        quotation_prefix = ${body.quotationPrefix},
+        number_format = ${body.numberFormat}
       WHERE id = 1
       RETURNING *
     `;
@@ -590,16 +597,25 @@ router.post(
         WHERE id = 1
         LIMIT 1
       `,
-      sql`SELECT tax_identifier FROM public.billing_settings WHERE id = 1 LIMIT 1`,
+      sql`
+        SELECT tax_identifier, invoice_prefix, quotation_prefix, number_format
+        FROM public.billing_settings WHERE id = 1 LIMIT 1
+      `,
       sql`SELECT nextval('public.billing_document_number_seq') AS sequence`,
     ]);
 
     const company = createCompanySnapshot(companyRows[0]);
     const taxIdentifier = String(billingRows[0]?.tax_identifier ?? '');
-    const numberPrefix = body.documentType === 'invoice' ? 'INV' : 'QUO';
-    const documentNumber = `${numberPrefix}-${body.issueDate.slice(0, 4)}-${String(
-      sequenceRows[0].sequence,
-    ).padStart(6, '0')}`;
+    const prefix = String(
+      (body.documentType === 'invoice' ? billingRows[0]?.invoice_prefix : billingRows[0]?.quotation_prefix) ||
+        (body.documentType === 'invoice' ? DEFAULT_INVOICE_PREFIX : DEFAULT_QUOTATION_PREFIX),
+    );
+    const documentNumber = formatDocumentNumber({
+      format: String(billingRows[0]?.number_format || DEFAULT_NUMBER_FORMAT),
+      prefix,
+      year: body.issueDate.slice(0, 4),
+      sequence: sequenceRows[0].sequence,
+    });
     const inserted = await sql`
       INSERT INTO public.billing_documents (
         document_type, document_number, status, customer_id, client_name, client_email, client_phone,
@@ -751,11 +767,18 @@ router.post(
         SELECT CURRENT_DATE::text AS today,
           nextval('public.billing_document_number_seq') AS sequence
       `,
-      sql`SELECT default_due_days FROM public.billing_settings WHERE id = 1 LIMIT 1`,
+      sql`
+        SELECT default_due_days, invoice_prefix, number_format
+        FROM public.billing_settings WHERE id = 1 LIMIT 1
+      `,
     ]);
     const today = String(clockRows[0].today);
-    const sequence = String(clockRows[0].sequence).padStart(6, '0');
-    const documentNumber = `INV-${today.slice(0, 4)}-${sequence}`;
+    const documentNumber = formatDocumentNumber({
+      format: String(settingsRows[0]?.number_format || DEFAULT_NUMBER_FORMAT),
+      prefix: String(settingsRows[0]?.invoice_prefix || DEFAULT_INVOICE_PREFIX),
+      year: today.slice(0, 4),
+      sequence: clockRows[0].sequence,
+    });
     const defaultDueDays = Number(settingsRows[0]?.default_due_days ?? 14);
 
     const converted = await sql`
@@ -803,6 +826,84 @@ router.post(
       throw new HttpError(409, 'Only accepted quotations can be converted to an invoice.');
     }
     res.status(201).json(mapBillingDocument(converted[0]));
+  }),
+);
+
+router.post(
+  '/billing-documents/:id/duplicate',
+  wrap(async (req, res) => {
+    const sourceRows = await sql`
+      SELECT document_type FROM public.billing_documents
+      WHERE id = ${req.params.id}
+      LIMIT 1
+    `;
+    if (!sourceRows.length) throw new HttpError(404, 'Invoice or quotation not found.');
+    const documentType = sourceRows[0].document_type;
+    if (documentType !== 'invoice' && documentType !== 'quotation') {
+      throw new HttpError(400, 'This document cannot be duplicated.');
+    }
+
+    const [companyRows, billingRows, clockRows] = await Promise.all([
+      sql`
+        SELECT business_name, logo_url, phone, whatsapp, email, address, city, state, country
+        FROM public.site_settings
+        WHERE id = 1
+        LIMIT 1
+      `,
+      sql`
+        SELECT tax_identifier, default_due_days, default_quote_validity_days,
+          invoice_prefix, quotation_prefix, number_format
+        FROM public.billing_settings WHERE id = 1 LIMIT 1
+      `,
+      sql`
+        SELECT CURRENT_DATE::text AS today,
+          nextval('public.billing_document_number_seq') AS sequence
+      `,
+    ]);
+
+    const company = createCompanySnapshot(companyRows[0]);
+    const taxIdentifier = String(billingRows[0]?.tax_identifier ?? '');
+    const defaultDueDays = Number(billingRows[0]?.default_due_days ?? 14);
+    const validityDays = Number(billingRows[0]?.default_quote_validity_days ?? 30);
+    const today = String(clockRows[0].today);
+    const prefix = String(
+      (documentType === 'invoice' ? billingRows[0]?.invoice_prefix : billingRows[0]?.quotation_prefix) ||
+        (documentType === 'invoice' ? DEFAULT_INVOICE_PREFIX : DEFAULT_QUOTATION_PREFIX),
+    );
+    const documentNumber = formatDocumentNumber({
+      format: String(billingRows[0]?.number_format || DEFAULT_NUMBER_FORMAT),
+      prefix,
+      year: today.slice(0, 4),
+      sequence: clockRows[0].sequence,
+    });
+
+    // Copy the source into a fresh draft: new number, today's dates and current
+    // company branding, with payments, conversion links and paid status reset.
+    const duplicated = await sql`
+      WITH source AS (
+        SELECT * FROM public.billing_documents WHERE id = ${req.params.id} LIMIT 1
+      )
+      INSERT INTO public.billing_documents (
+        document_type, document_number, status, customer_id, client_name, client_email, client_phone,
+        client_tax_id, client_reference, client_address, issue_date, due_date, valid_until, currency, line_items, subtotal,
+        discount_type, discount_value, discount_amount, shipping_amount, tax_label, tax_rate,
+        tax_amount, total_amount, company_snapshot, company_tax_id, payment_instructions, notes, terms
+      )
+      SELECT
+        document_type, ${documentNumber}, 'draft', customer_id, client_name, client_email, client_phone,
+        client_tax_id, client_reference, client_address,
+        ${today}::date,
+        CASE WHEN document_type = 'invoice' THEN ${today}::date + ${defaultDueDays} ELSE NULL END,
+        CASE WHEN document_type = 'quotation' THEN ${today}::date + ${validityDays} ELSE NULL END,
+        currency, line_items, subtotal, discount_type, discount_value, discount_amount, shipping_amount,
+        tax_label, tax_rate, tax_amount, total_amount, ${JSON.stringify(company)}::jsonb, ${taxIdentifier},
+        payment_instructions, notes, terms
+      FROM source
+      RETURNING *
+    `;
+
+    if (!duplicated.length) throw new HttpError(404, 'Invoice or quotation not found.');
+    res.status(201).json(mapBillingDocument(duplicated[0]));
   }),
 );
 
