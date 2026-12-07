@@ -597,10 +597,9 @@ router.post(
         WHERE id = 1
         LIMIT 1
       `,
-      sql`
-        SELECT tax_identifier, invoice_prefix, quotation_prefix, number_format
-        FROM public.billing_settings WHERE id = 1 LIMIT 1
-      `,
+      // SELECT * so the request still works if the numbering columns have not
+      // been migrated yet; the prefix/format then fall back to defaults below.
+      sql`SELECT * FROM public.billing_settings WHERE id = 1 LIMIT 1`,
       sql`SELECT nextval('public.billing_document_number_seq') AS sequence`,
     ]);
 
@@ -767,10 +766,7 @@ router.post(
         SELECT CURRENT_DATE::text AS today,
           nextval('public.billing_document_number_seq') AS sequence
       `,
-      sql`
-        SELECT default_due_days, invoice_prefix, number_format
-        FROM public.billing_settings WHERE id = 1 LIMIT 1
-      `,
+      sql`SELECT * FROM public.billing_settings WHERE id = 1 LIMIT 1`,
     ]);
     const today = String(clockRows[0].today);
     const documentNumber = formatDocumentNumber({
@@ -850,11 +846,7 @@ router.post(
         WHERE id = 1
         LIMIT 1
       `,
-      sql`
-        SELECT tax_identifier, default_due_days, default_quote_validity_days,
-          invoice_prefix, quotation_prefix, number_format
-        FROM public.billing_settings WHERE id = 1 LIMIT 1
-      `,
+      sql`SELECT * FROM public.billing_settings WHERE id = 1 LIMIT 1`,
       sql`
         SELECT CURRENT_DATE::text AS today,
           nextval('public.billing_document_number_seq') AS sequence
