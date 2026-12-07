@@ -794,7 +794,7 @@ router.post(
         )
         SELECT
           'invoice', ${documentNumber}, 'draft', customer_id, client_name, client_email, client_phone,
-          client_tax_id, client_reference, client_address, CURRENT_DATE, CURRENT_DATE + ${defaultDueDays}, NULL, currency,
+          client_tax_id, client_reference, client_address, CURRENT_DATE, CURRENT_DATE + ${defaultDueDays}::int, NULL, currency,
           line_items, subtotal, discount_type, discount_value, discount_amount, shipping_amount,
           tax_label, tax_rate, tax_amount, total_amount, company_snapshot, company_tax_id,
           payment_instructions, notes, terms
@@ -885,8 +885,8 @@ router.post(
         document_type, ${documentNumber}, 'draft', customer_id, client_name, client_email, client_phone,
         client_tax_id, client_reference, client_address,
         ${today}::date,
-        CASE WHEN document_type = 'invoice' THEN ${today}::date + ${defaultDueDays} ELSE NULL END,
-        CASE WHEN document_type = 'quotation' THEN ${today}::date + ${validityDays} ELSE NULL END,
+        CASE WHEN document_type = 'invoice' THEN ${today}::date + ${defaultDueDays}::int ELSE NULL END,
+        CASE WHEN document_type = 'quotation' THEN ${today}::date + ${validityDays}::int ELSE NULL END,
         currency, line_items, subtotal, discount_type, discount_value, discount_amount, shipping_amount,
         tax_label, tax_rate, tax_amount, total_amount, ${JSON.stringify(company)}::jsonb, ${taxIdentifier},
         payment_instructions, notes, terms
