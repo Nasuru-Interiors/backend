@@ -16,6 +16,7 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:billing-number-format": "tsx src/scripts/add-billing-number-format.ts",
     "db:site-contact-person": "tsx src/scripts/add-site-contact-person.ts",
+    "seed:color-theory": "tsx src/scripts/seed-color-theory-article.ts",
     "migrate:supabase": "tsx src/scripts/migrate-from-supabase.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "seed:about": "tsx src/scripts/seed-about.ts",
