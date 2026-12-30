@@ -1044,6 +1044,8 @@ router.put(
         default_hero_color = ${body.default_hero_color},
         phone = ${body.phone},
         whatsapp = ${body.whatsapp},
+        contact_name = ${body.contact_name ?? ''},
+        contact_phone = ${body.contact_phone ?? ''},
         email = ${body.email},
         address = ${body.address},
         city = ${body.city},

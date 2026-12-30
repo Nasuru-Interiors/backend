@@ -277,6 +277,8 @@ export const siteSettingsSchema = z.object({
   phone: z.string().max(40).optional(),
   whatsapp: z.string().max(40).optional(),
   whatsapp_greeting: z.string().max(300).optional(),
+  contact_name: z.string().max(120).optional(),
+  contact_phone: z.string().max(40).optional(),
   email: z.string().max(200).optional(),
   address: z.string().max(300).optional(),
   city: z.string().max(120).optional(),
